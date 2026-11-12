@@ -4180,6 +4180,81 @@ h1 em,
      (28 px): arriba reserva el encabezado (72 px) y abajo esos 28 px, cada uno con 16 px de aire, así el centro cae en el centro de lo que se ve */
   padding: 88px 0 44px;
 }
+/* ---- Hero V5 «Membrana» (Simon, 2026-11-11): meta balls (49-metaballs.js) + retícula + vidrio esmerilado detrás del texto ---- */
+.hero--home {
+  isolation: isolate;
+  background: radial-gradient(60% 55% at 50% 50%, #14184f 0%, var(--abyss) 100%);
+}
+.hero__meta {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.hero--home::before {
+  /* retícula de laboratorio, solo hacia los bordes */
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image: radial-gradient(rgba(111, 192, 200, 0.22) 1px, transparent 1.5px);
+  background-size: 32px 32px;
+  -webkit-mask-image: radial-gradient(ellipse 60% 60% at 50% 50%, transparent 55%, #000 100%);
+  mask-image: radial-gradient(ellipse 60% 60% at 50% 50%, transparent 55%, #000 100%);
+  pointer-events: none;
+}
+.hero--home::after {
+  /* vidrio esmerilado: lo que pasa por detrás del texto se desenfoca y oscurece */
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgba(7, 10, 31, 0.74);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  -webkit-mask-image: radial-gradient(ellipse 50% 44% at 50% 50%, #000 45%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 44% at 50% 50%, #000 45%, transparent 100%);
+  pointer-events: none;
+}
+/* Jerarquía: kicker entre dos líneas → titular con sombra → píldoras con relieve (el líquido de .liquid no cambia) */
+.hero--home .hero__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  letter-spacing: 0.22em;
+  color: #a9dfe4;
+}
+.hero--home .hero__kicker::before,
+.hero--home .hero__kicker::after {
+  content: '';
+  flex: none;
+  width: clamp(20px, 5vw, 56px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--teal));
+}
+.hero--home .hero__kicker::after {
+  transform: scaleX(-1);
+}
+.hero--home .hero__title {
+  letter-spacing: -0.01em;
+  text-shadow: 0 2px 4px rgba(7, 10, 31, 0.9), 0 8px 40px rgba(7, 10, 31, 0.8);
+}
+.hero--home .hero__title em {
+  color: #8fd6dc;
+}
+/* especificidad baja a propósito: .btn-teal.liquid:hover (15-shared-fx.css) sigue poniendo su aro teal al llenarse */
+.hero--home .btn {
+  background-image: linear-gradient(180deg, #8fd6dc 0%, var(--teal) 55%, #58adb6 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 14px 34px -10px rgba(111, 192, 200, 0.6), 0 2px 6px rgba(7, 10, 31, 0.5);
+}
+@media (max-width: 820px) {
+  .hero--home::after {
+    -webkit-mask-image: radial-gradient(ellipse 92% 38% at 50% 50%, #000 55%, transparent 100%);
+    mask-image: radial-gradient(ellipse 92% 38% at 50% 50%, #000 55%, transparent 100%);
+  }
+}
 /* v7 §2.1: kicker, título y botones CENTRADOS; BIOOMY según ajustes.bioomyHero */
 .hero--home .hero__in {
   text-align: center;
@@ -12178,6 +12253,186 @@ function ServiceMap(container, props) {
 }
 
 
+/* ===== 49-metaballs.js ===== */
+/* 49-metaballs.js — Meta Balls del hero del Inicio (opción V5 «Membrana», elegida por Simon el 2026-11-11).
+   Porte de ReactBits MetaBalls a WebGL plano (sin React ni OGL), traído de opciones-hero/hero-fx.js con solo lo que usa V5.
+     sc.mount(seccion, MetaBalls, props) → destroy
+   Inserta un <canvas class="hero__meta"> como PRIMER hijo de `seccion` (position: relative; el contenido va en z-index ≥ 2).
+   · Las bolas vagan al azar por todo el hero (sin órbita) y un empuje suave las saca de la elipse del texto (`clear`).
+   · Ondas tenues (curvas de nivel del mismo campo) salen de los cuerpos (`rings`).
+   · Una burbuja de `cursorPx` px sigue al puntero; sin puntero (o en celular) vaga sola.
+   · Se pausa fuera de pantalla. Movimiento reducido (isReduced()): un cuadro quieto, sin bucle de dibujo.
+   · Sin WebGL, o si el shader no compila, no pinta nada: queda el fondo CSS del hero. Nunca tumba la página. */
+const MB_FRAG = `precision highp float;
+uniform vec2 uRes;uniform float uTime;
+uniform vec3 uB[16];uniform int uN;uniform vec3 uC1,uC2,uC3;uniform float uGlow,uRings;
+void main(){
+  float px=1./min(uRes.x,uRes.y);
+  vec2 p=(gl_FragCoord.xy-.5*uRes)*px;
+  float f=0.;vec2 g=vec2(0.);
+  for(int i=0;i<16;i++){
+    if(i>=uN)break;
+    vec2 d=p-uB[i].xy;float r2=uB[i].z*uB[i].z;float q=dot(d,d)+1e-5;
+    f+=r2/q;g-=2.*r2*d/(q*q);
+  }
+  float gm=length(g)+1e-5;
+  // cuerpo con volumen falso (normal a partir del gradiente del campo), filo y brillo
+  float a=clamp((f-1.)/(gm*px*1.5)+.5,0.,1.);
+  float t=clamp((f-1.)/.9,0.,1.);
+  vec3 n=normalize(vec3(-g/gm*(1.-t),.25+t));
+  float spec=pow(max(dot(n,normalize(vec3(-.35,.55,.75))),0.),28.);
+  vec3 col=mix(uC1,uC2,clamp(smoothstep(0.,1.,t)+p.y*.25,0.,1.));
+  col+=uC3*(pow(1.-t,3.)*.55+spec*.6);
+  float halo=uGlow*pow(smoothstep(.4,1.,f),2.)*(1.-a);
+  // ondas: curvas de nivel que se desplazan; se apagan donde se aprietan (sin moaré)
+  float v=log(f+1e-4)*3.-uTime*.15;
+  float gv=3.*gm/(f+1e-4)*px;
+  float s=fract(v);
+  float ln=(1.-smoothstep(.6,1.6,min(s,1.-s)/max(gv,1e-5)))*(1.-smoothstep(.25,.5,gv))*smoothstep(.01,.12,f)*(1.-a)*uRings;
+  gl_FragColor=vec4(col*a+uC3*halo+uC1*ln,a+halo*.6+ln);
+}`;
+
+let MB_SEEDS = null; // se sortean una vez por carga: al repintar (panel, idioma) las bolas no saltan de sitio
+
+function MetaBalls(container, props) {
+  const o = Object.assign(
+    {
+      count: 13, // máx. 15 (+1 del cursor)
+      size: 0.05, // radio medio, en fracción del lado corto
+      cursorPx: 15, // diámetro de la burbuja del cursor
+      follow: 0.2,
+      speed: 0.64, // ritmo aprobado por Simon (−25 % y luego −15 %)
+      glow: 0.22,
+      rings: 0.3,
+      clear: (asp) => (asp > 1 ? [0.68, 0.62] : [1.05, 0.46]), // elipse del texto, en fracción del medio ancho/alto
+      c1: [0.44, 0.75, 0.78], // filo: teal
+      c2: [0.17, 0.18, 0.51], // cuerpo: navy
+      c3: [0.5, 0.82, 0.88] // brillo
+    },
+    props
+  );
+  const canvas = h('canvas', { class: 'hero__meta', 'aria-hidden': 'true' });
+  container.prepend(canvas);
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
+  if (!gl) return () => canvas.remove();
+
+  const sh = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : (console.error('MetaBalls: ' + gl.getShaderInfoLog(s)), null);
+  };
+  const vs = sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}');
+  const fs = sh(gl.FRAGMENT_SHADER, MB_FRAG);
+  if (!vs || !fs) return () => canvas.remove();
+  const pr = gl.createProgram();
+  gl.attachShader(pr, vs);
+  gl.attachShader(pr, fs);
+  gl.linkProgram(pr);
+  gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, 'a');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = {};
+  const u = (n) => (U[n] ??= gl.getUniformLocation(pr, n));
+  gl.uniform3fv(u('uC1'), o.c1);
+  gl.uniform3fv(u('uC2'), o.c2);
+  gl.uniform3fv(u('uC3'), o.c3);
+  gl.uniform1f(u('uGlow'), o.glow);
+  gl.uniform1f(u('uRings'), o.rings);
+
+  const TAU = Math.PI * 2;
+  const R = Math.random;
+  MB_SEEDS ??= Array.from({ length: 15 }, () => ({ a: R() * TAU, ph: R() * TAU, s: 0.12 + R() * 0.3, r: 0.6 + R() * 0.9, hx: R() * 2 - 1, hy: R() * 2 - 1 }));
+  const balls = MB_SEEDS.slice(0, Math.min(o.count, 15));
+  const data = new Float32Array(48);
+
+  const ptr = { x: 0, y: 0, on: false };
+  const move = (e) => {
+    ptr.x = e.clientX;
+    ptr.y = e.clientY;
+    ptr.on = true;
+  };
+  const leave = () => (ptr.on = false);
+  container.addEventListener('pointermove', move);
+  container.addEventListener('pointerleave', leave);
+
+  let visible = true;
+  const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
+  io.observe(canvas);
+
+  const dpr = Math.min(devicePixelRatio || 1, 1.5); // tope: el shader corre por píxel
+  let cx = 0,
+    cy = 0,
+    drawn = false,
+    t = 40, // cuadro que se ve con movimiento reducido
+    raf = 0;
+  const frame = (ms) => {
+    raf = requestAnimationFrame(frame);
+    if (!visible) return;
+    const w = Math.round(canvas.clientWidth * dpr);
+    const hgt = Math.round(canvas.clientHeight * dpr);
+    if (!w || !hgt) return;
+    const resized = canvas.width !== w || canvas.height !== hgt;
+    if (resized) {
+      canvas.width = w;
+      canvas.height = hgt;
+      gl.viewport(0, 0, w, hgt);
+    }
+    const still = isReduced();
+    if (still && drawn && !resized) return;
+    if (!still) t = (ms / 1000) * o.speed;
+    const asp = w / hgt;
+    const hx = Math.max(asp, 1) / 2;
+    const hy = Math.max(1 / asp, 1) / 2;
+    const [ex, ey] = o.clear(asp);
+    balls.forEach((b, i) => {
+      // deriva: dos ondas de frecuencias distintas por eje alrededor de un punto al azar; no hay centro común
+      const k = t * b.s * 0.45;
+      const x = hx * (b.hx * 0.8 + 0.3 * Math.sin(k + b.a) + 0.18 * Math.sin(k * 1.9 + b.ph));
+      const y = hy * (b.hy * 0.8 + 0.3 * Math.sin(k * 1.3 + b.ph) + 0.18 * Math.cos(k * 2.3 + b.a));
+      // empuje suave hacia fuera de la elipse del texto: lejos no cambia nada, dentro la bola resbala por el borde
+      const nx = x / (hx * ex);
+      const ny = y / (hy * ey);
+      const d = Math.hypot(nx, ny) || 1e-3;
+      const push = Math.pow(d ** 4 + 1, 0.25) / d;
+      data[i * 3] = x * push;
+      data[i * 3 + 1] = y * push;
+      data[i * 3 + 2] = o.size * b.r * (1 + 0.12 * Math.sin(t * 0.9 + b.ph));
+    });
+    let tx = Math.cos(t * 0.4) * 0.27;
+    let ty = Math.sin(t * 0.55) * 0.18;
+    const m = Math.min(canvas.clientWidth, canvas.clientHeight);
+    if (ptr.on) {
+      const r = canvas.getBoundingClientRect();
+      tx = (ptr.x - r.left - r.width / 2) / m;
+      ty = -(ptr.y - r.top - r.height / 2) / m;
+    }
+    cx += (tx - cx) * o.follow;
+    cy += (ty - cy) * o.follow;
+    data.set([cx, cy, o.cursorPx / 2 / m], balls.length * 3);
+    gl.uniform2f(u('uRes'), w, hgt);
+    gl.uniform1f(u('uTime'), t);
+    gl.uniform3fv(u('uB'), data);
+    gl.uniform1i(u('uN'), balls.length + 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    drawn = true;
+  };
+  raf = requestAnimationFrame(frame);
+
+  return () => {
+    cancelAnimationFrame(raf);
+    io.disconnect();
+    container.removeEventListener('pointermove', move);
+    container.removeEventListener('pointerleave', leave);
+    gl.getExtension('WEBGL_lose_context')?.loseContext(); // los navegadores limitan los contextos WebGL vivos; se entra y sale del Inicio muchas veces
+    canvas.remove();
+  };
+}
+
+
 /* ===== 50-pages-home.js ===== */
 /* 50-pages-home.js — helpers de sección y las vistas Inicio (§3.1 + v7 §2) y Servicios (§3.2 + v7 §3).
    Cada vista es `view(sc, ctx) → { title, dark, el }`. `dark` = la página empieza con un hero oscuro (§2.4). */
@@ -12288,7 +12543,6 @@ function viewHome(sc, ctx) {
   const firstPhrase = $('.rot__item', title);
   splitWords(firstPhrase);
   playSplit(sc, firstPhrase);
-  const aurora = ambient(sc, h('div', { class: 'hero__aurora' }));
   const pos = BIOOMY_POS.includes(STATE.ajustes.bioomyHero) ? STATE.ajustes.bioomyHero : DEFAULTS.ajustes.bioomyHero;
   const bioomy =
     pos === 'oculto'
@@ -12298,9 +12552,6 @@ function viewHome(sc, ctx) {
     h(
       'section',
       { class: 'hero hero--home sec--dark', 'data-bioomy': pos },
-      h('div', { class: 'hero__bg', 'data-k': 'imagenes.heroFondo' }, imgEl(STATE.imagenes.heroFondo, '')),
-      aurora,
-      h('div', { class: 'hero__fade' }),
       wrapEl(
         'hero__in',
         h(
@@ -12326,6 +12577,8 @@ function viewHome(sc, ctx) {
       )
     )
   );
+  // Hero V5 «Membrana» (Simon, 2026-11-11): meta balls en vez de la foto de fondo, la aurora y el velo. Fondo, retícula y vidrio: 30-pages.css
+  sc.mount($('.hero--home', frag), MetaBalls);
 
   // I2 · Destacado (nuevo)
   frag.append(featuredSection(sc, repaint));
@@ -15109,7 +15362,6 @@ function tabImagenes(host, rerender) {
     ['logoEmpresa', 'Logo de la empresa (BiomaOP)', 600, { sel: '.hdr__logo--op' }],
     ['logoProductos', 'Logo de los productos (BIOOMA)', 600, { sel: '.hdr__logo--bio' }],
     ['bioomy', 'BIOOMY', 1200, { route: '#/productos', sel: '[data-k="imagenes.bioomy"]' }],
-    ['heroFondo', 'Fondo del hero (Inicio)', 1200, { route: '#/', sel: '[data-k="imagenes.heroFondo"]' }],
   ];
   host.append(h('h3', { class: 'panel__h' }, 'Imágenes del sitio'), h('p', { class: 'panel__help' }, 'La imagen de BIOOMY del hero del Inicio está en la pestaña Inicio.'));
   items.forEach(([key, label, maxSide, loc]) => host.append(imageField({ fid: `imagenes.${key}`, label, obj: STATE.imagenes, key, def: () => DEFAULTS.imagenes[key], maxSide, loc })));
