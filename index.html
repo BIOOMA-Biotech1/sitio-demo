@@ -7236,6 +7236,21 @@ h1 em,
   padding-top: clamp(72px, 11vw, 96px);
 }
 
+/* ---------- Hero «tease» en celular (2026-11-22, Simon: «hay un glitch en móvil») ----------
+   En celular las píldoras van apiladas a 12 px: crecer 4 % las juntaba y el escalado hacía saltar el texto. Aquí no crecen
+   (solo el aro teal), el agua entra menos y se inclina la mitad, también al vaciarse, para que no cruce el texto. */
+@media (hover: none), (max-width: 429px) {
+  .hero--home .hero__cta .liquid {
+    --lq-k: 0.45;
+  }
+  .hero--home .hero__cta .liquid.is-tease {
+    --lq-tease: 14px;
+  }
+  .hero--home .hero__cta .liquid.is-call {
+    transform: none;
+  }
+}
+
 /* 40-panel.css */
 /* 40-panel.css — panel de administrador (§6): lateral izquierdo de 440 px; en móvil, pantalla completa. Abre y cierra al instante. */
 .panel {
