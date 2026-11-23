@@ -7251,6 +7251,18 @@ h1 em,
   }
 }
 
+/* Destello en celular (2026-11-22, Simon: «se ve mal»): franja ancha y suave, sin «screen», DETRÁS del texto (el texto no se
+   lava a gris) y sobre el agua; el JS la pasa de borde a borde en 1,2 s. */
+@media (hover: none), (max-width: 429px) {
+  .hero--home .hero__cta .liquid > .glint {
+    z-index: -1;
+    width: 50%;
+    inset: -10% auto -10% 0;
+    background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.1) 30%, rgba(255, 255, 255, 0.32) 50%, rgba(255, 255, 255, 0.1) 70%, rgba(255, 255, 255, 0) 100%);
+    mix-blend-mode: normal;
+  }
+}
+
 /* 40-panel.css */
 /* 40-panel.css — panel de administrador (§6): lateral izquierdo de 440 px; en móvil, pantalla completa. Abre y cierra al instante. */
 .panel {
@@ -14193,14 +14205,24 @@ function heroTease(sc, pills) {
   const later = (fn, ms) => timers.add(setTimeout(fn, ms));
   pills.forEach((el) => el.append(h('span', { class: 'glint', 'aria-hidden': 'true' })));
   // el destello se anima con WAAPI (no con una clase): ningún cambio de clase lo puede cortar antes de verse
+  // 2026-11-22 (Simon: «el destello se ve mal en móvil»): en celular la franja es más ancha y suave (CSS), va detrás del texto
+  // y cruza la píldora de borde a borde más despacio, en vez de pasar en 2 cuadros
+  const narrow = matchMedia('(hover: none), (max-width: 429px)');
   const glint = (el) =>
     $('.glint', el).animate(
-      [
-        { transform: 'translateX(-140%) skewX(-18deg)', opacity: 0 },
-        { opacity: 1, offset: 0.2 },
-        { transform: 'translateX(360%) skewX(-18deg)', opacity: 0 },
-      ],
-      { duration: 900, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' }
+      narrow.matches
+        ? [
+            { transform: 'translateX(-110%) skewX(-14deg)', opacity: 0 },
+            { opacity: 1, offset: 0.25 },
+            { opacity: 1, offset: 0.7 },
+            { transform: 'translateX(210%) skewX(-14deg)', opacity: 0 },
+          ]
+        : [
+            { transform: 'translateX(-140%) skewX(-18deg)', opacity: 0 },
+            { opacity: 1, offset: 0.2 },
+            { transform: 'translateX(360%) skewX(-18deg)', opacity: 0 },
+          ],
+      narrow.matches ? { duration: 1200, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' } : { duration: 900, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' }
     );
   const cycle = () => {
     if (stopped) return;
