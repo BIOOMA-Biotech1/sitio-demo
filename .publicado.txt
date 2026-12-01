@@ -1,6 +1,6 @@
 404.html
-app.2ddb2c5b7b.js
-app.b3039c13c3.css
+app.152c481dbf.js
+app.413b28d654.css
 assets/agua-ondas.webp
 assets/bioomy.webp
 assets/c-acueducto-juan-cojo.webp
@@ -38,7 +38,7 @@ assets/tolemaida-despues3.webp
 assets/tolemaida-tratamiento.webp
 calculadora/hogar/index.html
 calculadora/industria/index.html
-data.8dff59e3b1.js
+data.6c79a498e6.js
 en/calculadora/hogar/index.html
 en/calculadora/industria/index.html
 en/historias/index.html

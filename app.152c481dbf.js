@@ -1613,12 +1613,13 @@ function RelatedCard(container, props) {
 }
 
 /* ---- KitCard (2026-11-21) ---------------------------------------------------------------------------------
-   Servicios con kit (pozos, trampas, PTAR): UNA tarjeta con las imágenes de los productos en una fila, «Cotizar kit» (píldora larga, la de
-   más jerarquía; usa el mismo mensaje de WhatsApp del selector de kits) y debajo «Ver productos» (abre ese kit en Productos). */
+   Servicios con kit (pozos, trampas, PTAR): UNA tarjeta con las imágenes de los productos en una fila, «Comprar kit» (píldora larga, la de
+   más jerarquía; agrega el kit al carrito; antes del 2026-11-30 era «Cotizar kit» por WhatsApp) y debajo «Ver productos» (abre ese kit en Productos). */
 const KIT_SERVICES = ['pozos', 'trampas', 'ptar'];
 function KitCard(container, props) {
   const c = STATE.casosKit.find((k) => k.servicio === props.s.id) || null;
   const quote = mainWaHref(c ? kitMessage(c) : plainText(props.s.mensajeWA));
+  const buyIds = props.products.filter(Cart.canBuy).map((p) => p.id);
   const card = h(
     'article',
     Object.assign({ class: 'rcard rcard--kit', 'data-k': 'servicios.' + props.s.id }, rv(0)),
@@ -1630,7 +1631,10 @@ function KitCard(container, props) {
     h(
       'div',
       { class: 'rcard__actions' },
-      waLinkEl(quote, 'btn btn-teal btn-lg liquid rcard__quote', RU('cotizarKit')),
+      // 2026-11-30 (Simon): «Comprar kit» mete el kit en el carrito; solo si ningún producto se vende en línea vuelve a «Cotizar kit»
+      buyIds.length
+        ? h('button', { class: 'btn btn-teal btn-lg liquid rcard__quote', type: 'button', 'data-act': 'add', onClick: () => CartUI.addKit(buyIds, c ? c.id : props.s.id, c && c.linea) }, RU('comprarKit'))
+        : waLinkEl(quote, 'btn btn-teal btn-lg liquid rcard__quote', RU('cotizarKit')),
       h('a', { class: 'btn btn-outline rcard__more', href: c ? '#/productos?caso=' + encodeURIComponent(c.id) : '#/productos' }, RU('verProductos'))
     )
   );
@@ -1789,9 +1793,11 @@ function CompareSlider(container, props) {
 function Marquee(container, props) {
   const list = props.clientes.filter(clientComplete);
   if (!list.length) return () => {};
-  const mk = (c, dup) => h('div', Object.assign({ class: 'marq__item' + (dup ? ' marq__dup' : '') }, dup ? { 'aria-hidden': 'true' } : {}), imgEl(c.img, dup ? '' : clientName(c)));
+  // data-c = id del cliente: permite ajustar un logo puntual (p. ej. Derilac en la franja blanca del Inicio, 30-pages.css)
+  const mk = (c, dup) => h('div', Object.assign({ class: 'marq__item' + (dup ? ' marq__dup' : ''), 'data-c': c.id }, dup ? { 'aria-hidden': 'true' } : {}), imgEl(c.img, dup ? '' : clientName(c)));
   const track = h('div', { class: 'marq__track' }, list.map((c) => mk(c, false)), list.map((c) => mk(c, true)));
-  const el = h('div', { class: 'marq', 'data-k': 'clientes' }, track);
+  // Con movimiento reducido la fila se desplaza a mano (90-motion.css): también con el teclado, así que recibe el foco
+  const el = h('div', Object.assign({ class: 'marq', 'data-k': 'clientes' }, isReduced() ? { tabindex: '0', role: 'region', 'aria-label': plainText(kv('textos', 'inicio.clientes.k')) } : {}), track);
   container.appendChild(el);
   return watchVisible(el, (v) => track.classList.toggle('is-paused', !v));
 }
@@ -2547,7 +2553,7 @@ function KitSelector(container, props) {
       h(
         'div',
         { class: 'kit-actions' },
-        cartables.length > 0 && h('button', { class: 'btn btn-navy btn-lg kit-addkit', type: 'button', onClick: () => CartUI.addKit(cartables.map((p) => p.id), c.id) }, RU('agregarKit')),
+        cartables.length > 0 && h('button', { class: 'btn btn-navy btn-lg kit-addkit', type: 'button', onClick: () => CartUI.addKit(cartables.map((p) => p.id), c.id, c.linea) /* 2026-11-30: «linea» del caso (PTAR = industrial); sin ella, hogar */ }, RU('agregarKit')),
         send && h('a', { class: 'btn btn-wa-soft btn-lg kit-send', href: send, target: '_blank', rel: 'noopener' }, svgIcon(WA_GLYPH, 'ico'), RU('preguntarWA'))
       ),
       calcLink(CALC_BY_CASE[c.id], 'link.save')
@@ -4097,8 +4103,8 @@ const NAV_ALL = [
   { key: 'nav.inicio', href: '#/', match: (p) => p === '/' },
   { key: 'nav.servicios', href: '#/servicios', match: (p) => p === '/servicios' || p.startsWith('/servicios/') },
   { key: 'nav.productos', href: '#/productos', match: (p) => p === '/productos' || p.startsWith('/productos/') },
+  { key: 'nav.familia', href: '#/historias', match: (p) => p === '/historias' }, // v9 parte 2: «Historias BIOOMA» (antes #/familia); 4.º desde 2026-11-30 (Simon)
   { key: 'nav.nosotros', href: '#/nosotros', match: (p) => p === '/nosotros' },
-  { key: 'nav.familia', href: '#/historias', match: (p) => p === '/historias' }, // v9 parte 2: «Historias BIOOMA» (antes #/familia)
   // 2026-11-21: «Calculadora» abre un desplegable; cada opción entra a la calculadora con ese modo ya elegido (rutas de 53-calculadoras.js)
   {
     key: 'nav.calculadora',
@@ -4870,10 +4876,7 @@ const CartUI = (() => {
   }
   /** Agregar ya no abre el panel: aviso + el contador hace scale(1 → 1.18 → 1) (§8.1-2). */
   function addProduct(id, qty, tipo) {
-    if (Cart.add(id, qty || 1, null, tipo)) {
-      Toast.show(U('agregado'));
-      bumpCartCounts();
-    }
+    if (Cart.add(id, qty || 1, null, tipo)) cartFeedback({ ids: [id], qty: qty || 1 }); // 47-cart-fx.js
   }
   /** v10: `kit` = id del caso; el carrito agrupa sus productos en una línea («Kit: Pozo séptico»). */
   function addKit(ids, kit, tipo) {
@@ -4881,10 +4884,7 @@ const CartUI = (() => {
     ids.forEach((id) => {
       any = Cart.add(id, 1, kit, tipo) || any;
     });
-    if (any) {
-      Toast.show(U('agregado'));
-      bumpCartCounts();
-    }
+    if (any) cartFeedback({ ids, qty: 1, kit });
   }
   Bus.on('cart', () => {
     updateCartCounts();
@@ -5391,6 +5391,230 @@ function ConfirmDialog(opts) {
 }
 
 
+/* ===== 47-cart-fx.js ===== */
+/* 47-cart-fx.js — «Agregar al carrito» con viaje líquido hasta el carrito + aviso visible (CartNotice).
+   2026-11-30: Simon eligió la opción B «Burbuja» entre tres (A Gota, C Corriente se borraron):
+     la foto del producto se encierra en una burbuja de vidrio que vuela al carrito; el carrito tiembla como gelatina
+     y salpica gotitas; la cifra cambia cuando la burbuja llega, no al hacer clic.
+   Con movimiento reducido: no hay viaje; solo el aviso (opacidad) y el contador. */
+
+const CFX_EASE_OUT_QUAD = 'cubic-bezier(0.5, 1, 0.89, 1)'; // subida: frena como un tiro parabólico (easings.net)
+const CFX_EASE_IN_QUAD = 'cubic-bezier(0.11, 0, 0.5, 0)'; // caída: acelera por gravedad (easings.net); no es una entrada de UI
+
+/** El último botón que la persona tocó: de ahí sale la animación (los botones de Agregar no pasan el evento al carrito). */
+let cfxLastPress = null;
+let cfxPrevCount = null; // cifra del carrito antes del clic: se muestra hasta que la burbuja llega
+document.addEventListener('pointerdown', (e) => (cfxLastPress = e.target.closest && e.target.closest('button')), true);
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('button');
+  if (b) cfxLastPress = b;
+  try {
+    cfxPrevCount = Cart.count();
+  } catch {
+    cfxPrevCount = null;
+  }
+}, true);
+
+/** El carrito que se ve ahora: el del encabezado (≥ 900 px) o el de la barra de abajo (celular). */
+function cartFxTarget() {
+  return $$('.hdr__cart, .mbar__cart').find((el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility !== 'hidden';
+  });
+}
+const cfxCenter = (el) => {
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, r };
+};
+/** La foto del producto más cercana al botón (tarjeta, ficha o ventana de detalle). */
+function cartFxSourceImg(btn) {
+  const box = btn && btn.closest('.tcard, .pcard, .rcard, .detail, .modal, article, section');
+  const img = box && $$('img', box).find((i) => i.naturalWidth && i.getBoundingClientRect().width > 20);
+  return img || null;
+}
+
+/* ---- Viaje en arco: X lineal + Y con subida que frena y caída que acelera = parábola de verdad ---------------- */
+function cfxFly(visual, from, to, o) {
+  const wx = h('div', { class: 'cfx-x', 'aria-hidden': 'true' });
+  const wy = h('div', { class: 'cfx-y' });
+  wy.append(visual);
+  wx.append(wy);
+  document.body.append(wx);
+  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+  const dur = o.dur || clamp(400 + dist * 0.3, 480, 760);
+  const timing = { duration: dur, fill: 'both' };
+  const peak = Math.min(from.y, to.y) - clamp(dist * 0.18, 36, 110);
+  let k = 0.55;
+  wx.animate([{ transform: `translateX(${from.x}px)` }, { transform: `translateX(${to.x}px)` }], { ...timing, easing: 'linear' });
+  if (peak < 24) {
+    // El carrito está pegado arriba (escritorio): no hay sitio para un arco por encima sin salirse de la pantalla.
+    // Curva en «J»: sube rápido y frena justo en el carrito mientras avanza de lado.
+    wy.animate([{ transform: `translateY(${from.y}px)` }, { transform: `translateY(${to.y}px)` }], { ...timing, easing: CFX_EASE_OUT_QUAD });
+  } else {
+    const rise = from.y - peak;
+    const fall = to.y - peak;
+    k = clamp(rise / (rise + fall), 0.22, 0.62);
+    wy.animate(
+      [
+        { transform: `translateY(${from.y}px)`, easing: CFX_EASE_OUT_QUAD },
+        { transform: `translateY(${peak}px)`, offset: k, easing: CFX_EASE_IN_QUAD },
+        { transform: `translateY(${to.y}px)` },
+      ],
+      timing
+    );
+  }
+  if (o.frames) visual.animate(o.frames(k), timing);
+  setTimeout(() => wx.remove(), dur + 40);
+  return dur;
+}
+
+/* ---- Llegada al carrito ------------------------------------------------------------------------------------- */
+/** Gelatina: el carrito se aplasta al recibir la burbuja y vuelve con un par de rebotes cortos. */
+function cfxJelly(host) {
+  host.getAnimations().filter((a) => a.id === 'cfx-jelly').forEach((a) => a.cancel());
+  const a = host.animate(
+    [{ transform: 'scale(1, 1)' }, { transform: 'scale(1.14, 0.86)' }, { transform: 'scale(0.94, 1.07)' }, { transform: 'scale(1.03, 0.98)' }, { transform: 'scale(1, 1)' }],
+    { duration: 520, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+  );
+  a.id = 'cfx-jelly';
+}
+/** Salpicadura: 7 gotitas salen del carrito hacia arriba y a los lados, y caen un poco. */
+function cfxSplash(host) {
+  const { x, y, r } = cfxCenter(host);
+  for (let i = 0; i < 7; i++) {
+    const ang = (-160 + (140 / 6) * i) * (Math.PI / 180); // abanico hacia arriba
+    const d = r.height * 0.55 + 14 + (i % 2) * 8;
+    const dot = h('span', { class: 'cfx-dot', 'aria-hidden': 'true', style: { left: x + 'px', top: y + 'px' } });
+    document.body.append(dot);
+    const dx = Math.cos(ang) * (r.width * 0.5 + d * 0.5);
+    const dy = Math.sin(ang) * d;
+    dot.animate(
+      [
+        { transform: 'translate(-50%, -50%) scale(0.6)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${dx * 0.8}px), calc(-50% + ${dy}px)) scale(1)`, opacity: 1, offset: 0.55 },
+        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy + 10}px)) scale(0.4)`, opacity: 0 },
+      ],
+      { duration: 460 + (i % 3) * 40, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+    ).onfinish = () => dot.remove();
+  }
+}
+
+/** Burbuja de vidrio con la foto del producto: nace del tamaño de la foto, vuela y se encoge al entrar. */
+function cartFxBubble(from, host, btn) {
+  const t = cfxCenter(host);
+  const img = cartFxSourceImg(btn);
+  const S = 76;
+  const bub = h('span', { class: 'cfx-bubble', style: { width: S + 'px', height: S + 'px' } });
+  if (img) bub.append(h('img', { src: img.currentSrc || img.src, alt: '' }));
+  else bub.append(svgIcon(CART_GLYPH, 'cfx-bubble__ico'));
+  let start = from;
+  let s0 = 0.4;
+  if (img) {
+    const c = cfxCenter(img);
+    start = { x: c.x, y: c.y };
+    s0 = clamp(Math.min(c.r.width, c.r.height) / S, 0.6, 3.2);
+  }
+  const dur = cfxFly(bub, start, t, {
+    dur: clamp(460 + Math.hypot(t.x - start.x, t.y - start.y) * 0.3, 560, 820),
+    frames: (k) => [
+      { transform: `translate(-50%, -50%) scale(${s0})`, borderRadius: '18%', opacity: 0.4 },
+      { transform: 'translate(-50%, -50%) scale(1.06)', borderRadius: '50%', opacity: 1, offset: 0.2 },
+      { transform: 'translate(-50%, -50%) scale(0.95)', borderRadius: '50%', opacity: 1, offset: k },
+      { transform: 'translate(-50%, -50%) scale(0.36)', borderRadius: '50%', opacity: 0.9, offset: 0.94 },
+      { transform: 'translate(-50%, -50%) scale(0.3)', borderRadius: '50%', opacity: 0 },
+    ],
+  });
+  setTimeout(() => {
+    cfxJelly(host);
+    cfxSplash(host);
+    updateCartCounts(); // ahora sí cambia la cifra
+    bumpCartCounts();
+  }, dur - 50);
+  return dur;
+}
+
+/* ---- Aviso visible: tarjeta de vidrio junto al carrito, con la foto, el nombre y «Ver carrito» -------------- */
+const CartNotice = (() => {
+  let el = null;
+  let timer = null;
+  /** Un clic en cualquier otra parte de la página cierra el aviso (pedido de Simon, 2026-11-30). En fase de captura
+      para que también cuente aunque el elemento tocado detenga el evento. */
+  function onOutside(e) {
+    if (el && !el.contains(e.target)) close();
+  }
+  function close() {
+    if (!el) return;
+    document.removeEventListener('click', onOutside, true);
+    const out = el;
+    el = null;
+    out.classList.add('is-out');
+    setTimeout(() => out.remove(), isReduced() ? 150 : 200);
+  }
+  function place(node) {
+    const cart = $('.hdr__cart');
+    const r = cart && cart.getBoundingClientRect();
+    if (r && r.width && innerWidth >= 900) {
+      node.style.setProperty('--cn-top', Math.max(12, r.bottom + 12) + 'px');
+      node.style.setProperty('--cn-right', Math.max(12, innerWidth - r.right) + 'px');
+    }
+  }
+  function restartTimer() {
+    if (timer) timer.remove();
+    timer = h('span', { class: 'cnote__timer', 'aria-hidden': 'true' });
+    timer.addEventListener('animationend', close);
+    el.append(timer);
+  }
+  function show({ ids, qty, kit }) {
+    const ps = ids.map(productById).filter(Boolean);
+    const first = ps[0];
+    const name = ps.map(productName).join(' + ');
+    const thumb = h('span', { class: 'cnote__thumb' }, first && first.img ? prodImg(first.img, '') : svgIcon(CART_GLYPH, 'cnote__ico'));
+    const body = h(
+      'span',
+      { class: 'cnote__txt' },
+      h('span', { class: 'cnote__t' }, svgIcon('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg>', 'cnote__ok'), U('agregado')),
+      h('span', { class: 'cnote__n' }, name + (qty > 1 ? ' × ' + qty : '') + (kit ? ' · Kit' : ''))
+    );
+    const go = h('button', { class: 'btn btn-navy btn-sm liquid cnote__go', type: 'button', onClick: () => (close(), CartUI.open()) }, RU('verCarrito'));
+    const x = h('button', { class: 'cnote__x', type: 'button', 'aria-label': U('cerrar'), onClick: close }, '×');
+    const fresh = h('div', { class: 'cnote', role: 'status' }, thumb, body, go, x);
+    if (el) {
+      // ya había un aviso: se cambia el contenido sin volver a entrar y la foto da un saltito
+      el.replaceChildren(...fresh.childNodes);
+      place(el);
+      animateEl($('.cnote__thumb', el), [{ transform: 'scale(0.86)' }, { transform: 'scale(1)' }], { duration: 220, easing: EASE_OUT });
+    } else {
+      el = fresh;
+      place(el);
+      document.body.append(el);
+      document.addEventListener('click', onOutside, true);
+    }
+    restartTimer();
+  }
+  return { show, close };
+})();
+
+/** Lo llama CartUI al agregar. */
+function cartFeedback(info) {
+  const btn = cfxLastPress && document.contains(cfxLastPress) ? cfxLastPress : null;
+  const host = cartFxTarget();
+  if (isReduced() || !btn || !host) {
+    updateCartCounts();
+    bumpCartCounts();
+    CartNotice.show(info);
+    return;
+  }
+  const from = cfxCenter(btn);
+  if (cfxPrevCount != null)
+    $$('.cart-count').forEach((el) => {
+      el.textContent = String(cfxPrevCount);
+      el.hidden = cfxPrevCount === 0;
+    });
+  const dur = cartFxBubble(from, host, btn);
+  setTimeout(() => CartNotice.show(info), Math.max(0, dur - 60));
+}
+
+
 /* ===== 48-svc-map.js ===== */
 /* 48-svc-map.js — ServiceMap (v11, opción B de Simon): «Lo que hacemos en sitio» es el recorrido del agua, de la casa a la llave limpia.
    Un tubo (el conector de la opción A, con el degradado de sucio a limpio de la B) une los vectores de los servicios. Al entrar en pantalla
@@ -5885,6 +6109,11 @@ function viewHome(sc, ctx) {
   // I2 · Cómo trabajamos (2026-11-21, A4 v1 «Historias»): fondo blanco con el mismo degradado de entrada y salida que la calculadora (.fx)
   const howSec = h('section', { class: 'sec fx sec--how' }, wrapEl('', secHead('inicio.como')));
   sc.mount($('.wrap', howSec), HowStories);
+  // 2026-11-30 (Simon eligió «Blanco» entre color y blanco): la marquesina de clientes de Nosotros también aquí, sobre la parte
+  // oscura del degradado que sigue al hero, sin tarjetas y con los logos en blanco. Nosotros conserva la suya con tarjetas.
+  const logosHost = h('div', { class: 'hlogos' }, h('p', { class: 'kicker kicker--center hlogos__k', 'data-k': 'inicio.clientes.k' }, RK('inicio.clientes.k')));
+  sc.mount(logosHost, Marquee, { clientes: STATE.clientes });
+  howSec.prepend(logosHost);
   frag.append(howSec);
 
   // I2 · «Haz la cuenta» (2026-11-12): la calculadora corta. Reemplazó al producto o servicio destacado, que se quitó del sitio y del panel.
@@ -6182,7 +6411,9 @@ function HowStories(container) {
       sc.on(nav, 'pointerenter', () => (hold.hover = true));
       sc.on(nav, 'pointerleave', () => ((hold.hover = false), (last = 0)));
     }
-    sc.on(container, 'focusin', () => (hold.focus = true));
+    // 2026-11-30: el foco en el propio botón de pausa NO detiene: si no, al tocar «reproducir» el botón quedaba con el foco y el
+    // agua seguía quieta (Simon: «pausa pero no reanuda»). El botón manda con hold.user.
+    sc.on(container, 'focusin', (e) => (hold.focus = e.target !== pauseBtn));
     sc.on(container, 'focusout', (e) => !container.contains(e.relatedTarget) && (hold.focus = false));
     raf = requestAnimationFrame(loop);
     sc.add(() => cancelAnimationFrame(raf));
@@ -6306,7 +6537,8 @@ function shipNote(cls) {
   const full = PK('productos.envios');
   const link = PK('productos.envios.link').trim();
   if (!full.trim()) return null;
-  const a = h('a', { class: 'ship-note__a', href: '#/terminos', 'data-k': 'productos.envios.link' }, link || full);
+  // 2026-11-30 (Simon): lleva directo a la sección «Envíos fuera de Medellín» de Términos (viewTerminos lee ?seccion=)
+  const a = h('a', { class: 'ship-note__a', href: '#/terminos?seccion=envios', 'data-k': 'productos.envios.link' }, link || full);
   const cl = 'ship-note ' + (cls || '');
   if (!link) return h('p', { class: cl, 'data-k': 'productos.envios' }, a);
   const i = full.toLowerCase().indexOf(link.toLowerCase());
@@ -6574,13 +6806,16 @@ function viewNosotros(sc, ctx) {
 /* ============================= Términos y condiciones (Fase 2) =============================
    Página de texto: hero corto oscuro y una columna legible. No lleva cláusulas: cada sección es un marcador PENDIENTE editable en el panel
    (textos terminos.*). La razón social sale de empresa.razonSocial; el NIT no se pinta. */
-function viewTerminos(sc) {
+const TERMS_SECS = ['razon', 'envios', 'precios', 'devoluciones', 'datos'];
+function viewTerminos(sc, ctx) {
   const frag = document.createDocumentFragment();
+  // ?seccion=envios abre la página en esa sección (solo nombres conocidos: nunca se arma un selector con texto de la dirección)
+  const goTo = ctx && ctx.query ? ctx.query.get('seccion') : null;
   const aurora = ambient(sc, h('div', { class: 'hero__aurora' }));
   frag.append(
     h('section', { class: 'hero hero--short sec--dark' }, aurora, h('div', { class: 'hero__fade' }), wrapEl('hero__in', h('h1', { class: 'hero__title hero__title--sm', tabindex: '-1', 'data-k': 'terminos.t' }, RK('terminos.t'))))
   );
-  const blk = (k, body) => h('section', Object.assign({ class: 'terms__sec', 'data-k': 'terminos.' + k }, rv(0)), h('h2', { class: 'h3', 'data-k': 'terminos.' + k + '.t' }, RK('terminos.' + k + '.t')), body);
+  const blk = (k, body) => h('section', Object.assign({ class: 'terms__sec', id: 'terminos-' + k, 'data-k': 'terminos.' + k }, rv(0)), h('h2', { class: 'h3', 'data-k': 'terminos.' + k + '.t' }, RK('terminos.' + k + '.t')), body);
   const p = (k) => h('p', { 'data-k': 'terminos.' + k + '.p' }, RK('terminos.' + k + '.p'));
   // 2026-11-27: textos largos con formato simple (editable en el panel): «### » = subtítulo, «• » = punto de lista, línea = párrafo
   const rich = (k) => {
@@ -6607,16 +6842,12 @@ function viewTerminos(sc) {
       h(
         'div',
         { class: 'terms' },
-        blk('razon', rich('razon')),
-        blk('envios', rich('envios')),
-        blk('precios', rich('precios')),
-        blk('devoluciones', rich('devoluciones')),
-        blk('datos', rich('datos')),
+        TERMS_SECS.map((k) => blk(k, rich(k))),
         h('p', { class: 'terms__upd', 'data-k': 'terminos.actualizacion' }, RK('terminos.actualizacion'))
       )
     )
   );
-  return { title: pageTitle(K('terminos.t')), dark: true, el: frag };
+  return { title: pageTitle(K('terminos.t')), dark: true, el: frag, scrollTo: TERMS_SECS.includes(goTo) ? '#terminos-' + goTo : null };
 }
 
 /* ============================= 404 ============================= */

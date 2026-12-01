@@ -1868,9 +1868,8 @@ body:has(.modal.is-open) :is(.mbar, .agent-fab, .wa-float) {
   width: max-content;
   animation: marq 60s linear infinite;
 }
-.marq:hover .marq__track {
-  animation-play-state: paused;
-}
+/* 2026-11-30 (Simon): ya no se detiene al pasar el puntero ni al tocarla (en celular el toque dejaba :hover pegado y la congelaba).
+   Solo se pausa fuera de pantalla o con la pestaña oculta (Marquee → watchVisible), donde nadie la ve. */
 @keyframes marq {
   to {
     transform: translateX(calc(-50% - 8px));
@@ -4795,6 +4794,62 @@ h1 em,
 .sec--clients {
   padding: clamp(44px, 8vw, 70px) 0;
 }
+/* 2026-11-30 (Simon): la misma marquesina en el Inicio, flotando sobre la parte oscura del degradado de entrada de «Cómo trabajamos»
+   (.fx --fade; .sec ya es position: relative). Sin tarjetas (los logos traen fondo transparente) y en blanco (eligió blanco, no color). */
+.hlogos {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  top: calc(var(--fade) * 0.1);
+}
+/* 2026-11-30 (Simon): título 16 px; luego logos +5 px (alto y tope de ancho en proporción) y +4 px entre título y logos */
+.hlogos__k {
+  margin: 0 0 20px;
+  color: #fff;
+  font-size: 16px; /* el kicker normal es 12 px */
+}
+/* blanco con «*confían*» en el turquesa de siempre (el texto marca la palabra con *…*) */
+.hlogos__k em,
+.sec--clients .kicker em {
+  font-style: normal;
+  color: var(--teal);
+}
+.hlogos .marq__track {
+  gap: 12px;
+}
+.hlogos .marq__item {
+  height: 61px;
+  min-width: 0;
+  padding: 0 22px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.hlogos .marq__item img {
+  max-width: 168px;
+  max-height: 47px;
+  filter: brightness(0) invert(1);
+  opacity: 0.8;
+}
+/* Derilac es una placa verde llena con letras blancas: en blanco puro quedaba una mancha sin texto. Aquí se invierte en gris:
+   placa clara y «Derilac» oscuro (Simon, 2026-11-30) */
+.hlogos .marq__item[data-c='derilac'] img {
+  filter: grayscale(1) invert(1) brightness(1.45);
+}
+@media (max-width: 899px) {
+  .hlogos__k {
+    margin-bottom: 14px;
+  }
+  .hlogos .marq__item {
+    height: 49px;
+    padding: 0 14px;
+  }
+  .hlogos .marq__item img {
+    max-width: 128px;
+    max-height: 35px;
+  }
+}
 
 /* ---------- Servicios ---------- */
 .sec--svc .sec__head {
@@ -5700,6 +5755,7 @@ h1 em,
 .terms__sec {
   padding: 22px 0;
   border-bottom: 1px solid #e3e9f0;
+  scroll-margin-top: 110px; /* ?seccion=… : el título queda debajo del encabezado fijo, no tapado por él */
 }
 .terms__sec .h3 {
   margin: 0 0 8px;
@@ -8907,6 +8963,242 @@ h1 em,
   color: #a3172b;
 }
 
+/* 47-cart-fx.css */
+/* 47-cart-fx.css — 2026-11-30: viaje al carrito (opción B «Burbuja», elegida por Simon) y aviso visible. Ver 47-cart-fx.js. */
+
+/* Capas del viaje: X y Y van en elementos distintos para que el arco sea una parábola */
+.cfx-x,
+.cfx-y {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 240;
+  pointer-events: none;
+  will-change: transform;
+}
+.cfx-y {
+  position: absolute;
+}
+
+/* Burbuja de vidrio con la foto del producto */
+.cfx-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(70% 70% at 50% 45%, #fff 0%, var(--teal-l) 70%, #bfe7ea 100%);
+  box-shadow: 0 10px 26px rgba(14, 18, 48, 0.3), inset 0 0 0 1.5px rgba(255, 255, 255, 0.85), inset 0 -6px 12px rgba(43, 46, 130, 0.16);
+}
+.cfx-bubble img {
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+}
+.cfx-bubble::after {
+  /* reflejo de vidrio */
+  content: '';
+  position: absolute;
+  left: 16%;
+  top: 9%;
+  width: 46%;
+  height: 26%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
+  transform: rotate(-18deg);
+}
+.cfx-bubble__ico {
+  width: 46%;
+  height: 46%;
+  color: var(--navy);
+}
+
+/* Gotitas de la salpicadura al llegar */
+.cfx-dot {
+  position: fixed;
+  z-index: 239;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 18%, var(--teal) 45%, var(--teal-d) 100%);
+  pointer-events: none;
+}
+
+/* ---- Aviso: tarjeta de vidrio clara, debajo del carrito en escritorio y encima de la barra en celular ---- */
+.cnote {
+  position: fixed;
+  z-index: 230;
+  top: var(--cn-top, 84px);
+  right: var(--cn-right, 24px);
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  align-items: center;
+  gap: 12px 14px;
+  width: min(420px, calc(100vw - 24px));
+  padding: 12px 40px 14px 12px;
+  overflow: hidden;
+  border: 1px solid rgba(43, 46, 130, 0.12);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 18px 44px rgba(14, 18, 48, 0.24), 0 2px 6px rgba(14, 18, 48, 0.08);
+  color: var(--ink);
+  transform-origin: calc(100% - 30px) 0;
+  transition: opacity 260ms var(--ease-out), transform 260ms var(--ease-out);
+}
+@starting-style {
+  .cnote {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+}
+.cnote.is-out {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  transition-duration: 180ms;
+}
+.cnote__thumb {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(70% 70% at 50% 45%, #fff 0%, var(--teal-l) 75%);
+  box-shadow: inset 0 0 0 1.5px rgba(111, 192, 200, 0.6);
+}
+.cnote__thumb img {
+  width: 80%;
+  height: 80%;
+  object-fit: contain;
+}
+.cnote__ico {
+  width: 26px;
+  height: 26px;
+  color: var(--navy);
+}
+.cnote__txt {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cnote__t {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 800 16px/1.25 var(--font-sans);
+  color: var(--navy);
+}
+@media (min-width: 900px) {
+  .cnote__t {
+    white-space: nowrap;
+  }
+}
+.cnote__ok {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--teal);
+  color: var(--ink);
+}
+.cnote__n {
+  overflow: hidden;
+  font-size: 14px;
+  color: #4a5578;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cnote__go {
+  white-space: nowrap;
+}
+.cnote__x {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #6b7596;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .cnote__x:hover {
+    background: rgba(43, 46, 130, 0.08);
+    color: var(--navy);
+  }
+}
+/* tiempo que queda: una línea de agua teal que se vacía; se detiene con el puntero o el foco encima */
+.cnote__timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--teal-d), var(--teal) 60%, #bfe7ea);
+  transform-origin: 0 50%;
+  animation: cnote-drain 4.5s linear forwards;
+}
+.cnote:hover .cnote__timer,
+.cnote:focus-within .cnote__timer {
+  animation-play-state: paused;
+}
+@keyframes cnote-drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (max-width: 899px) {
+  .cnote {
+    top: auto;
+    right: 12px;
+    left: 12px;
+    bottom: calc(10px + 52px + 14px + env(safe-area-inset-bottom)); /* encima de la barra del carrito */
+    width: auto;
+    grid-template-columns: 48px 1fr auto;
+    padding: 10px 38px 12px 10px;
+    transform-origin: 70% 100%;
+  }
+  @starting-style {
+    .cnote {
+      transform: translateY(14px) scale(0.97);
+    }
+  }
+  .cnote.is-out {
+    transform: translateY(10px) scale(0.98);
+  }
+  .cnote__thumb {
+    width: 48px;
+    height: 48px;
+  }
+  .cnote__t {
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='force']) .cnote,
+  :root:not([data-motion='force']) .cnote.is-out {
+    transform: none;
+    transition: opacity 150ms linear;
+  }
+  @starting-style {
+    :root:not([data-motion='force']) .cnote {
+      transform: none;
+    }
+  }
+}
+
 /* 90-motion.css */
 /* 90-motion.css — movimiento reducido (§8.5). Regla global: todo componente reemplaza transform por solo opacidad en ≤ 150 ms, o queda estático. */
 @media (prefers-reduced-motion: reduce) {
@@ -9001,15 +9293,18 @@ h1 em,
   :root:not([data-motion='force']) .msg--typing i {
     opacity: 0.7;
   }
-  /* La marquesina se vuelve una cuadrícula */
+  /* La marquesina se queda quieta en una fila que se desplaza a mano (2026-11-30, Simon; antes se volvía cuadrícula) */
   :root:not([data-motion='force']) .marq {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.35) transparent; /* las dos marquesinas van sobre fondo oscuro */
     -webkit-mask-image: none;
     mask-image: none;
   }
   :root:not([data-motion='force']) .marq__track {
-    flex-wrap: wrap;
-    justify-content: center;
-    width: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 6px; /* aire para la barra de desplazamiento */
   }
   :root:not([data-motion='force']) .marq__dup {
     display: none;
